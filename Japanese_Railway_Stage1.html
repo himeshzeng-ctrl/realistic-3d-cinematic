@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Japanese Railway Cinematic - Stage 1</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bc9e8;font-family:Arial,sans-serif}
+  #scene{position:fixed;inset:0}
+  canvas{display:block;width:100%;height:100%}
+  #hud{position:fixed;left:12px;top:12px;color:white;background:rgba(8,24,35,.55);padding:10px 12px;border:1px solid rgba(255,255,255,.25);border-radius:12px;font-size:12px;line-height:1.5;backdrop-filter:blur(8px)}
+  #controls{position:fixed;left:12px;right:12px;bottom:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  button{border:1px solid rgba(255,255,255,.45);background:rgba(10,28,38,.72);color:white;border-radius:999px;padding:11px 15px;font-weight:600;font-size:13px}
+  button:active{transform:scale(.97)}
+  #loading{position:fixed;inset:0;display:grid;place-items:center;background:#9bc9e8;color:#102b3c;font-weight:700}
+  .small{font-weight:400;opacity:.85}
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div id="loading">Building your 3D railway scene…</div>
+<div id="hud">JAPANESE RAILWAY · STAGE 1<br><span class="small">Real-time 3D preview · Mobile mode</span></div>
+<div id="controls">
+  <button id="camera">Camera: Follow</button>
+  <button id="pause">Pause</button>
+  <button id="quality">Quality: Auto</button>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const host = document.getElementById('scene');
+const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+let quality = isMobile ? 0.75 : 1;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9bc9e8);
+scene.fog = new THREE.Fog(0x9bc9e8, 65, 230);
+
+const camera = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, 0.1, 500);
+camera.position.set(11, 7, 17);
+
+const renderer = new THREE.WebGLRenderer({antialias: !isMobile, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1.35 : 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+host.appendChild(renderer.domElement);
+
+const hemi = new THREE.HemisphereLight(0xd9efff, 0x65704c, 2.0);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe7c2, 3.0);
+sun.position.set(-25, 35, 18);
+sun.castShadow = true;
+sun.shadow.mapSize.set(isMobile?1024:2048,isMobile?1024:2048);
+sun.shadow.camera.left=-35; sun.shadow.camera.right=35;
+sun.shadow.camera.top=35; sun.shadow.camera.bottom=-35;
+scene.add(sun);
+
+// Materials
+const mat = (color, roughness=0.8, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
+const grassMat=mat(0x71865a), earthMat=mat(0x8a8172), railMat=mat(0x555b60,0.32,0.75);
+const sleeperMat=mat(0x554538), cream=mat(0xf0e7d3,0.48), green=mat(0x087c59,0.4);
+const dark=mat(0x202a2e,0.35), glass= new THREE.MeshStandardMaterial({color:0x294957,metalness:.25,roughness:.18});
+const pinks=[mat(0xf4b9cc),mat(0xffd3df),mat(0xe9a7c0),mat(0xffe0e8)];
+const trunkMat=mat(0x554238), leafMat=mat(0x6b8e64);
+
+// Ground and railway bed
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(260,260),grassMat);
+ground.rotation.x=-Math.PI/2; ground.position.y=-0.42; ground.receiveShadow=true; scene.add(ground);
+const bed=new THREE.Mesh(new THREE.BoxGeometry(7,0.42,190),earthMat);
+bed.position.set(0,-0.18,-50); bed.receiveShadow=true; scene.add(bed);
+
+// Track sleepers and rails run along Z
+for(let z=-145;z<45;z+=2.15){
+  const s=new THREE.Mesh(new THREE.BoxGeometry(5.4,.18,.42),sleeperMat);
+  s.position.set(0,.08,z); s.castShadow=true; s.receiveShadow=true; scene.add(s);
+}
+for(const x of [-1.05,1.05]){
+  const rail=new THREE.Mesh(new THREE.BoxGeometry(.16,.22,195),railMat);
+  rail.position.set(x,.22,-50); rail.castShadow=true; scene.add(rail);
+}
+
+// Distant mountains
+for(let i=0;i<12;i++){
+  const h=12+Math.random()*17, r=13+Math.random()*10;
+  const m=new THREE.Mesh(new THREE.ConeGeometry(r,h,7),mat(i%2?0x829ba0:0x91a9ad));
+  m.position.set((i-5.5)*17,h/2-1,-105-Math.random()*25);
+  m.rotation.y=Math.random()*1.5; m.receiveShadow=true; scene.add(m);
+}
+
+// Small Japanese-style houses
+function house(x,z,scale=1){
+  const g=new THREE.Group();
+  const base=new THREE.Mesh(new THREE.BoxGeometry(5,2.5,4),mat(0xd8d2c5));
+  base.position.y=1.05; base.castShadow=true; base.receiveShadow=true; g.add(base);
+  const roof=new THREE.Mesh(new THREE.ConeGeometry(3.6,1.8,4),mat(0x454b50));
+  roof.position.y=3.05; roof.rotation.y=Math.PI/4; roof.scale.z=.85; roof.castShadow=true; g.add(roof);
+  for(const wx of [-1.25,1.25]){
+    const win=new THREE.Mesh(new THREE.BoxGeometry(.75,.9,.08),glass);
+    win.position.set(wx,1.35,2.04); g.add(win);
+  }
+  g.position.set(x,0,z); g.scale.setScalar(scale); scene.add(g);
+}
+house(-12,-25,1.15); house(-16,-36,.85); house(13,-40,.95); house(17,-20,.8);
+
+// Cherry blossom trees
+const treeGroups=[];
+function tree(x,z,s=1){
+  const group=new THREE.Group();
+  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16*s,.28*s,4.2*s,7),trunkMat);
+  trunk.position.y=2.1*s; trunk.castShadow=true; group.add(trunk);
+  for(let b=0;b<5;b++){
+    const branch=new THREE.Mesh(new THREE.CylinderGeometry(.055*s,.11*s,1.8*s,6),trunkMat);
+    branch.position.set((b-2)*.42*s,3.15*s,-.05*s);
+    branch.rotation.z=(b-2)*-.22; group.add(branch);
+  }
+  for(let j=0;j<15;j++){
+    const radius=(.45+Math.random()*.55)*s;
+    const blob=new THREE.Mesh(new THREE.IcosahedronGeometry(radius,1),pinks[j%pinks.length]);
+    blob.position.set((Math.random()-.5)*3.2*s, (3.4+Math.random()*1.5)*s, (Math.random()-.5)*2.8*s);
+    blob.castShadow=true; group.add(blob);
+  }
+  group.position.set(x,0,z); scene.add(group); treeGroups.push(group);
+}
+for(let z=-105;z<25;z+=13){tree(-8.5,z,1.0);tree(8.5,z-5,.95)}
+for(let z=-75;z<10;z+=18){tree(-18,z,.8);tree(18,z-8,.8)}
+
+// Train group: cream and green electric commuter train
+const train=new THREE.Group();
+const body=new THREE.Mesh(new THREE.BoxGeometry(4.35,3.05,13.5),cream);
+body.position.y=2.25; body.castShadow=true; body.receiveShadow=true; train.add(body);
+const lower=new THREE.Mesh(new THREE.BoxGeometry(4.39,1.15,13.55),green);
+lower.position.set(0,1.38,0); lower.castShadow=true; train.add(lower);
+// Rounded-looking cab nose
+const nose=new THREE.Mesh(new THREE.BoxGeometry(4.34,2.6,1.4),cream);
+nose.position.set(0,2.2,6.55); train.add(nose);
+const frontGreen=new THREE.Mesh(new THREE.BoxGeometry(4.38,1.05,1.42),green);
+frontGreen.position.set(0,1.43,6.56); train.add(frontGreen);
+// Front windshields
+for(const x of [-1.12,1.12]){
+ const w=new THREE.Mesh(new THREE.BoxGeometry(1.55,1.05,.09),glass);
+ w.position.set(x,2.65,7.27); train.add(w);
+}
+for(const x of [-1.72,1.72]){
+ const lamp=new THREE.Mesh(new THREE.SphereGeometry(.22,16,12),mat(0xfff1d2,.2));
+ lamp.position.set(x,1.75,7.29); train.add(lamp);
+}
+// Side windows, doors
+for(let z=-5.2;z<=4.7;z+=2.15){
+ const win=new THREE.Mesh(new THREE.BoxGeometry(.07,1.0,1.35),glass);
+ win.position.set(2.19,2.65,z); train.add(win);
+ const win2=win.clone(); win2.position.x=-2.19; train.add(win2);
+}
+for(const z of [-2.0,2.0]){
+ const door=new THREE.Mesh(new THREE.BoxGeometry(.09,2.05,1.15),mat(0xd8d2c5));
+ door.position.set(2.22,1.95,z); train.add(door);
+ const pane=new THREE.Mesh(new THREE.BoxGeometry(.1,.9,.55),glass);
+ pane.position.set(2.28,2.45,z); train.add(pane);
+}
+// Roof and pantograph
+const roof=new THREE.Mesh(new THREE.BoxGeometry(3.6,.45,11.8),mat(0xb9c3c7,.45,.25));
+roof.position.y=3.98; train.add(roof);
+const pant=new THREE.Group();
+function bar(a,b,r=.055){
+ const d=new THREE.Vector3().subVectors(b,a);
+ const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),8),railMat);
+ mesh.position.copy(a).add(b).multiplyScalar(.5);
+ mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); pant.add(mesh);
+}
+bar(new THREE.Vector3(-.7,4.25,-3),new THREE.Vector3(-.7,5.25,-2));
+bar(new THREE.Vector3(-.7,5.25,-2),new THREE.Vector3(.7,5.25,-2));
+bar(new THREE.Vector3(.7,5.25,-2),new THREE.Vector3(.7,4.25,-3));
+bar(new THREE.Vector3(-.7,4.25,-3),new THREE.Vector3(.7,4.25,-3));
+train.add(pant);
+// Bogies and wheels
+const wheels=[];
+for(const z of [-4.5,4.5]){
+ const bogie=new THREE.Mesh(new THREE.BoxGeometry(3.5,.45,2.3),dark);
+ bogie.position.set(0,.35,z); train.add(bogie);
+ for(const x of [-1.45,1.45]){
+  const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.48,.48,.25,20),dark);
+  wheel.rotation.z=Math.PI/2; wheel.position.set(x,.25,z-.75); train.add(wheel); wheels.push(wheel);
+  const wheel2=wheel.clone(); wheel2.position.z=z+.75; train.add(wheel2); wheels.push(wheel2);
+ }
+}
+train.position.set(0,0,14);
+scene.add(train);
+
+// Simple overhead wires and poles
+for(let z=-125;z<35;z+=22){
+ const pole=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,8,8),mat(0x555b5e));
+ pole.position.set(-3.8,3.7,z); pole.castShadow=true; scene.add(pole);
+ const arm=new THREE.Mesh(new THREE.BoxGeometry(7,.09,.12),railMat);
+ arm.position.set(-.2,7.35,z); scene.add(arm);
+}
+const wireMat=new THREE.MeshStandardMaterial({color:0x3e4548,metalness:.5,roughness:.4});
+for(const x of [-1.2,1.2]){
+ const wire=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,190,6),wireMat);
+ wire.rotation.x=Math.PI/2; wire.position.set(x,7.25,-50); scene.add(wire);
+}
+
+// Light atmospheric cherry petals drifting
+const petals=new THREE.Group();
+for(let i=0;i<45;i++){
+ const p=new THREE.Mesh(new THREE.CircleGeometry(.075,6),pinks[i%4]);
+ p.position.set((Math.random()-.5)*25,1+Math.random()*9,-Math.random()*110);
+ p.rotation.set(Math.random()*3,Math.random()*3,Math.random()*3);
+ petals.add(p);
+}
+scene.add(petals);
+
+let paused=false, cameraMode=0, clock=new THREE.Clock(), elapsed=0;
+const cameraNames=['Follow','Front','Wide'];
+document.getElementById('camera').onclick=()=>{cameraMode=(cameraMode+1)%3;document.getElementById('camera').textContent='Camera: '+cameraNames[cameraMode]};
+document.getElementById('pause').onclick=()=>{paused=!paused;document.getElementById('pause').textContent=paused?'Resume':'Pause'};
+document.getElementById('quality').onclick=()=>{
+ quality=quality===.75?1:.75;
+ renderer.setPixelRatio(Math.min(devicePixelRatio,quality===1?1.6:1.1));
+ document.getElementById('quality').textContent='Quality: '+(quality===1?'High':'Battery saver');
+};
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.04);
+ if(!paused){
+  elapsed+=dt;
+  train.position.z=14-elapsed*5.0;
+  wheels.forEach(w=>w.rotation.x-=dt*3.5);
+  petals.children.forEach((p,i)=>{p.position.y-=dt*(.25+(i%4)*.08);p.position.x+=Math.sin(elapsed+i)*dt*.12;if(p.position.y<.2){p.position.y=8+Math.random()*3;p.position.z=-Math.random()*110;}});
+  treeGroups.forEach((t,i)=>{t.rotation.z=Math.sin(elapsed*.7+i)*.012});
+ }
+ const target=new THREE.Vector3(0,2,train.position.z);
+ if(cameraMode===0){
+  camera.position.lerp(new THREE.Vector3(10,6.2,train.position.z+15),.035);
+  camera.lookAt(target);
+ }else if(cameraMode===1){
+  camera.position.lerp(new THREE.Vector3(0,4.2,train.position.z+12),.05);
+  camera.lookAt(new THREE.Vector3(0,2,train.position.z-1));
+ }else{
+  camera.position.lerp(new THREE.Vector3(19,12,train.position.z+25),.025);
+  camera.lookAt(new THREE.Vector3(0,1,train.position.z-8));
+ }
+ renderer.render(scene,camera);
+}
+animate();
+document.getElementById('loading').style.display='none';
+addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
